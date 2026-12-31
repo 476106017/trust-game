@@ -13,7 +13,7 @@ h1{text-align:center;font-size:34px;letter-spacing:-.05em;margin:0 0 26px}.panel
 .status{text-align:center;font-size:15px;color:var(--muted);margin:0 0 24px}.choices{display:grid;grid-template-columns:1fr 1fr;gap:12px}.choice{touch-action:manipulation;-webkit-tap-highlight-color:transparent;min-height:92px;border:1px solid var(--line);background:#fff;border-radius:15px;padding:16px 10px;font:600 16px system-ui,sans-serif;cursor:pointer;color:var(--ink)}.choice.trust:hover{background:#f4fbf4;border-color:#a9d4b0}.choice.betray:hover{background:#fff7f6;border-color:#e7b3ae}
 .reveal{display:none;text-align:center;padding:8px 0 2px}.result-tag{display:inline-block;border-radius:99px;padding:8px 13px;font-size:13px;font-weight:700;margin-bottom:16px}.good{background:var(--green);color:var(--green-strong)}.bad{background:var(--red);color:var(--red-strong)}.result-title{font-size:27px;margin:0 0 22px}.outcomes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:22px}.outcome{background:#f7f7f4;border-radius:13px;padding:15px 8px}.outcome span{display:block;color:var(--muted);font-size:12px;margin-bottom:8px}.outcome strong{font-size:14px}.again{touch-action:manipulation;-webkit-tap-highlight-color:transparent;width:100%;border:0;border-radius:13px;background:var(--ink);color:white;padding:15px;font-size:15px;font-weight:650;cursor:pointer}
 @media(max-width:420px){body{padding:16px}.panel{padding:19px}.choice{font-size:14px}}
-.panel{position:relative;overflow:hidden}.noise{display:none;position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;pointer-events:none}.glitch .noise{display:block}.again:disabled{cursor:default}
+.panel{position:relative;overflow:hidden}.noise{display:none;position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;pointer-events:none}.glitch .noise{display:block}.choice small{display:block;margin-top:6px;font-size:12px;font-weight:400;color:var(--muted)}.change{touch-action:manipulation;display:block;margin:10px auto -8px;border:0;background:none;color:var(--muted);padding:10px 16px;font:14px system-ui,sans-serif;cursor:pointer}.again:disabled,.change:disabled{cursor:default}
 .glitch .noise{animation:noise-fade .4s ease-in-out both}.glitch .reveal{animation:text-fade .4s ease-in-out}
 @keyframes noise-fade{0%,100%{opacity:0}50%{opacity:1}}
 @keyframes text-fade{0%,100%{opacity:1}50%{opacity:.35}}
@@ -21,12 +21,16 @@ h1{text-align:center;font-size:34px;letter-spacing:-.05em;margin:0 0 26px}.panel
 </head>
 <body>
 <main>
-  <div class="top"><div class="round" id="round">第 1 轮</div></div>
+  <div class="top"><div class="round" id="round" style="visibility:hidden">第 1 轮</div></div>
   <h1>信任游戏</h1>
   <section class="panel" id="panel" aria-live="polite">
     <canvas class="noise" id="noise" width="190" height="150" aria-hidden="true"></canvas>
-    <p class="status" id="status">请选择</p>
-    <div id="choose" class="choices">
+    <p class="status" id="status">选择模式</p>
+    <div id="mode" class="choices">
+      <button type="button" class="choice" id="easy">简单模式<small>结果不会反转</small></button>
+      <button type="button" class="choice" id="hard">困难模式<small>结果可能反转</small></button>
+    </div>
+    <div id="choose" class="choices" style="display:none">
       <button type="button" class="choice trust" id="trust">不欺骗对方</button>
       <button type="button" class="choice betray" id="betray">欺骗对方</button>
     </div>
@@ -38,6 +42,7 @@ h1{text-align:center;font-size:34px;letter-spacing:-.05em;margin:0 0 26px}.panel
         <div class="outcome"><span>对方</span><strong id="resultOther"></strong></div>
       </div>
       <button type="button" class="again" id="next"></button>
+      <button type="button" class="change" id="change">更换模式</button>
     </div>
   </section>
 </main>
@@ -62,6 +67,7 @@ h1{text-align:center;font-size:34px;letter-spacing:-.05em;margin:0 0 26px}.panel
   var SWAP_CHANCE = 0.5;          // 每轮开始时，两个按钮左右对换的概率
   var GLITCH_MS = 400;            // 故障动画时长
 
+  var hard = false;               // 困难模式才有反转
   var round = 1;
   var suspicion = 0;
   var choiceShownAt = performance.now();
@@ -76,8 +82,26 @@ h1{text-align:center;font-size:34px;letter-spacing:-.05em;margin:0 0 26px}.panel
     suspicion = Math.min(1, Math.max(0, suspicion + amount));
   }
 
+  function showMode() {
+    stopStaring();
+    $('round').style.visibility = 'hidden';
+    $('mode').style.display = 'grid';
+    $('choose').style.display = 'none';
+    $('reveal').style.display = 'none';
+    $('status').textContent = '选择模式';
+  }
+
+  function start(isHard) {
+    hard = isHard;
+    round = 1;
+    suspicion = 0;
+    $('mode').style.display = 'none';
+    $('round').style.visibility = 'visible';
+    showChoice();
+  }
+
   function showChoice() {
-    $('round').textContent = '第 ' + round + ' 轮';
+    $('round').textContent = (hard ? '困难模式' : '简单模式') + ' · 第 ' + round + ' 轮';
     // 排到后面的按钮显示在右边
     $('choose').appendChild($(Math.random() < SWAP_CHANCE ? 'trust' : 'betray'));
     $('choose').style.display = 'grid';
@@ -97,10 +121,11 @@ h1{text-align:center;font-size:34px;letter-spacing:-.05em;margin:0 0 26px}.panel
     $('resultTag').textContent = alive ? '双方都没有欺骗' : '有人选择了欺骗';
     $('resultTitle').textContent = alive ? '进入下一轮' : '游戏结束';
     $('next').textContent = alive ? '下一轮' : '重新开始';
+    $('change').style.display = alive ? 'none' : 'block';
     $('next').onclick = function () {
       stopStaring();
-      if (alive) round += 1;
-      else { round = 1; suspicion = 0; }
+      if (!alive) return start(hard);
+      round += 1;
       showChoice();
     };
     return alive;
@@ -129,6 +154,7 @@ h1{text-align:center;font-size:34px;letter-spacing:-.05em;margin:0 0 26px}.panel
   // 盯着结果页：
   // 对方没骗你时，怀疑不断累积，“不欺骗”可能变成“欺骗”；
   // 对方骗了你时，可能变回“不欺骗”。怀疑程度以结果出现时为准
+  // 简单模式只累积怀疑，不会反转
   function startStaring(alive) {
     var stared = 0;
     var last = performance.now();
@@ -137,7 +163,7 @@ h1{text-align:center;font-size:34px;letter-spacing:-.05em;margin:0 0 26px}.panel
       : RECOVER_CHANCE - RECOVER_LOSS * suspicion;
     var rate = -Math.log(1 - total) / FLIP_FADE_MS; // 刚开始时每毫秒的几率
     stopStaring();
-    if (!alive && recoverUsed) return;
+    if (!alive && (recoverUsed || !hard)) return;
     stareTimer = setInterval(function () {
       var now = performance.now();
       var step = Math.min(now - last, 250);
@@ -145,7 +171,7 @@ h1{text-align:center;font-size:34px;letter-spacing:-.05em;margin:0 0 26px}.panel
       if (document.hidden) return; // 切到别的标签页不算在看
       stared += step;
       if (alive && stared > STARE_FREE_MS) addSuspicion(STARE_PER_SECOND * step / 1000);
-      if (stared <= FLIP_START_MS) return;
+      if (!hard || stared <= FLIP_START_MS) return;
       var fade = 1 + (stared - FLIP_START_MS) / FLIP_FADE_MS;
       if (Math.random() < 1 - Math.exp(-rate * step / (fade * fade))) {
         stopStaring();
@@ -168,7 +194,7 @@ h1{text-align:center;font-size:34px;letter-spacing:-.05em;margin:0 0 26px}.panel
   function glitch(otherChoice) {
     var panel = $('panel');
     var canvas = $('noise');
-    $('next').disabled = true;
+    $('next').disabled = $('change').disabled = true;
     panel.classList.add('glitch');
     drawNoise(canvas);
     var still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -177,7 +203,7 @@ h1{text-align:center;font-size:34px;letter-spacing:-.05em;margin:0 0 26px}.panel
     setTimeout(function () {
       clearInterval(noise);
       panel.classList.remove('glitch');
-      $('next').disabled = false;
+      $('next').disabled = $('change').disabled = false;
       startStaring(otherChoice === 'trust');
     }, GLITCH_MS);
   }
@@ -185,7 +211,9 @@ h1{text-align:center;font-size:34px;letter-spacing:-.05em;margin:0 0 26px}.panel
   // 使用原生 click 事件，兼容手机触屏和电脑鼠标。
   $('trust').addEventListener('click', function () { choose('trust'); });
   $('betray').addEventListener('click', function () { choose('betray'); });
-  showChoice();
+  $('easy').addEventListener('click', function () { start(false); });
+  $('hard').addEventListener('click', function () { start(true); });
+  $('change').addEventListener('click', showMode);
 })();
 </script>
 </body>
