@@ -55,12 +55,17 @@ h1{text-align:center;font-size:34px;letter-spacing:-.05em;margin:0 0 26px}.panel
   var FLIP_SLOWEST_MS = 12000;    // 怀疑为 0 时，看多久结果可能翻转
   var FLIP_FASTEST_MS = 3000;     // 怀疑为 1 时，看多久结果可能翻转
   var FLIP_RETRY_MS = 3000;       // 没翻转的话，继续看多久再判定一次
+  var RECOVER_FASTEST_MS = 3000;  // 怀疑为 0 时，被欺骗的结果看多久可能变回来
+  var RECOVER_SLOWEST_MS = 8000;  // 怀疑为 1 时，看多久可能变回来
+  var RECOVER_CHANCE = 0.5;       // 怀疑为 0 时变回来的概率
+  var RECOVER_LOSS = 0.4;         // 怀疑为 1 时，变回来的概率减少多少
   var GLITCH_MS = 400;            // 故障动画时长
 
   var round = 1;
   var suspicion = 0;
   var choiceShownAt = performance.now();
   var stareTimer = null;
+  var recoverUsed = false;        // 每轮只有一次变回来的机会，避免干等就能赢
   var $ = function (id) { return document.getElementById(id); };
   var label = function (value) {
     return value === 'trust' ? '不欺骗对方' : '欺骗对方';
@@ -108,7 +113,9 @@ h1{text-align:center;font-size:34px;letter-spacing:-.05em;margin:0 0 26px}.panel
       chance = BETRAY_BASE + BETRAY_BY_SUSPICION * suspicion;
     }
     var otherChoice = Math.random() < chance ? 'betray' : 'trust';
-    if (showResult(playerChoice, otherChoice)) startStaring();
+    recoverUsed = false;
+    var alive = showResult(playerChoice, otherChoice);
+    if (playerChoice === 'trust') startStaring(alive);
   }
 
   function stopStaring() {
@@ -116,25 +123,35 @@ h1{text-align:center;font-size:34px;letter-spacing:-.05em;margin:0 0 26px}.panel
     stareTimer = null;
   }
 
-  // 盯着结果页：怀疑不断累积，超过时限后“不欺骗”可能变成“欺骗”
-  function startStaring() {
+  // 盯着结果页：
+  // 对方没骗你时，怀疑不断累积，超过时限后“不欺骗”可能变成“欺骗”；
+  // 对方骗了你时，超过时限后可能变回“不欺骗”，怀疑越低越容易
+  function startStaring(alive) {
     var stared = 0;
     var nextFlipAt = 0;
     var last = performance.now();
     stopStaring();
+    if (!alive && recoverUsed) return;
     stareTimer = setInterval(function () {
       var now = performance.now();
       var step = Math.min(now - last, 250);
       last = now;
       if (document.hidden) return; // 切到别的标签页不算在看
       stared += step;
+      if (!alive) {
+        if (stared < RECOVER_FASTEST_MS + (RECOVER_SLOWEST_MS - RECOVER_FASTEST_MS) * suspicion) return;
+        recoverUsed = true;
+        stopStaring();
+        if (Math.random() < RECOVER_CHANCE - RECOVER_LOSS * suspicion) glitch('trust');
+        return;
+      }
       if (stared > STARE_FREE_MS) addSuspicion(STARE_PER_SECOND * step / 1000);
       var limit = FLIP_SLOWEST_MS - (FLIP_SLOWEST_MS - FLIP_FASTEST_MS) * suspicion;
       if (stared < limit || stared < nextFlipAt) return;
       nextFlipAt = stared + FLIP_RETRY_MS;
       if (Math.random() < 0.4 + 0.5 * suspicion) {
         stopStaring();
-        glitch();
+        glitch('betray');
       }
     }, 100);
   }
@@ -149,7 +166,7 @@ h1{text-align:center;font-size:34px;letter-spacing:-.05em;margin:0 0 26px}.panel
     ctx.putImageData(image, 0, 0);
   }
 
-  function glitch() {
+  function glitch(otherChoice) {
     var panel = $('panel');
     var canvas = $('noise');
     $('next').disabled = true;
@@ -157,11 +174,12 @@ h1{text-align:center;font-size:34px;letter-spacing:-.05em;margin:0 0 26px}.panel
     drawNoise(canvas);
     var still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     var noise = still ? null : setInterval(function () { drawNoise(canvas); }, 60);
-    setTimeout(function () { showResult('trust', 'betray'); }, GLITCH_MS / 2);
+    setTimeout(function () { showResult('trust', otherChoice); }, GLITCH_MS / 2);
     setTimeout(function () {
       clearInterval(noise);
       panel.classList.remove('glitch');
       $('next').disabled = false;
+      startStaring(otherChoice === 'trust');
     }, GLITCH_MS);
   }
 
