@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f5f5f2">
+<title>信任游戏</title>
+<style>
+:root{--bg:#f5f5f2;--paper:#fff;--ink:#20211f;--muted:#858780;--line:#e6e7e1;--green:#e2f3e4;--green-strong:#32784a;--red:#f8e5e2;--red-strong:#a63c35}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;display:grid;place-items:center;padding:20px}
+main{width:min(100%,420px)}.top{display:flex;justify-content:flex-end;margin-bottom:22px}.round{font-size:13px;color:var(--muted);background:#fff;border:1px solid var(--line);border-radius:99px;padding:8px 14px}
+h1{text-align:center;font-size:34px;letter-spacing:-.05em;margin:0 0 26px}.panel{background:var(--paper);border:1px solid var(--line);border-radius:22px;padding:24px;box-shadow:0 12px 35px #24251b0a}
+.status{text-align:center;font-size:15px;color:var(--muted);margin:0 0 24px}.choices{display:grid;grid-template-columns:1fr 1fr;gap:12px}.choice{touch-action:manipulation;-webkit-tap-highlight-color:transparent;min-height:92px;border:1px solid var(--line);background:#fff;border-radius:15px;padding:16px 10px;font:600 16px system-ui,sans-serif;cursor:pointer;color:var(--ink)}.choice.trust:hover{background:#f4fbf4;border-color:#a9d4b0}.choice.betray:hover{background:#fff7f6;border-color:#e7b3ae}
+.reveal{display:none;text-align:center;padding:8px 0 2px}.result-tag{display:inline-block;border-radius:99px;padding:8px 13px;font-size:13px;font-weight:700;margin-bottom:16px}.good{background:var(--green);color:var(--green-strong)}.bad{background:var(--red);color:var(--red-strong)}.result-title{font-size:27px;margin:0 0 22px}.outcomes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:22px}.outcome{background:#f7f7f4;border-radius:13px;padding:15px 8px}.outcome span{display:block;color:var(--muted);font-size:12px;margin-bottom:8px}.outcome strong{font-size:14px}.again{touch-action:manipulation;-webkit-tap-highlight-color:transparent;width:100%;border:0;border-radius:13px;background:var(--ink);color:white;padding:15px;font-size:15px;font-weight:650;cursor:pointer}
+@media(max-width:420px){body{padding:16px}.panel{padding:19px}.choice{font-size:14px}}
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><div class="round" id="round">第 1 轮</div></div>
+  <h1>信任游戏</h1>
+  <section class="panel" aria-live="polite">
+    <p class="status" id="status">请选择</p>
+    <div id="choose" class="choices">
+      <button type="button" class="choice trust" id="trust">不欺骗对方</button>
+      <button type="button" class="choice betray" id="betray">欺骗对方</button>
+    </div>
+    <div class="reveal" id="reveal">
+      <span class="result-tag" id="resultTag"></span>
+      <h2 class="result-title" id="resultTitle"></h2>
+      <div class="outcomes">
+        <div class="outcome"><span>你</span><strong id="resultYou"></strong></div>
+        <div class="outcome"><span>对方</span><strong id="resultOther"></strong></div>
+      </div>
+      <button type="button" class="again" id="next"></button>
+    </div>
+  </section>
+</main>
+<script>
+(function () {
+  var round = 1;
+  var $ = function (id) { return document.getElementById(id); };
+  var label = function (value) {
+    return value === 'trust' ? '不欺骗对方' : '欺骗对方';
+  };
+
+  function updateRound() {
+    $('round').textContent = '第 ' + round + ' 轮';
+  }
+
+  function showChoice() {
+    updateRound();
+    $('choose').style.display = 'grid';
+    $('reveal').style.display = 'none';
+    $('status').textContent = '请选择';
+  }
+
+  function choose(playerChoice) {
+    var otherChoice = playerChoice === 'betray'
+      ? (Math.random() < 0.5 ? 'trust' : 'betray')
+      : 'trust';
+    var alive = playerChoice === 'trust' && otherChoice === 'trust';
+
+    $('choose').style.display = 'none';
+    $('reveal').style.display = 'block';
+    $('status').textContent = '本轮结果';
+    $('resultYou').textContent = label(playerChoice);
+    $('resultOther').textContent = label(otherChoice);
+    $('resultTag').className = 'result-tag ' + (alive ? 'good' : 'bad');
+    $('resultTag').textContent = alive ? '双方都没有欺骗' : '有人选择了欺骗';
+    $('resultTitle').textContent = alive ? '进入下一轮' : '游戏结束';
+    $('next').textContent = alive ? '下一轮' : '重新开始';
+    $('next').onclick = function () {
+      if (alive) round += 1;
+      else round = 1;
+      showChoice();
+    };
+  }
+
+  // 使用原生 click 事件，兼容手机触屏和电脑鼠标。
+  $('trust').addEventListener('click', function () { choose('trust'); });
+  $('betray').addEventListener('click', function () { choose('betray'); });
+  updateRound();
+})();
+</script>
+</body>
+</html>
