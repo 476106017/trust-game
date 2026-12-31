@@ -14,9 +14,9 @@ h1{text-align:center;font-size:34px;letter-spacing:-.05em;margin:0 0 26px}.panel
 .reveal{display:none;text-align:center;padding:8px 0 2px}.result-tag{display:inline-block;border-radius:99px;padding:8px 13px;font-size:13px;font-weight:700;margin-bottom:16px}.good{background:var(--green);color:var(--green-strong)}.bad{background:var(--red);color:var(--red-strong)}.result-title{font-size:27px;margin:0 0 22px}.outcomes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:22px}.outcome{background:#f7f7f4;border-radius:13px;padding:15px 8px}.outcome span{display:block;color:var(--muted);font-size:12px;margin-bottom:8px}.outcome strong{font-size:14px}.again{touch-action:manipulation;-webkit-tap-highlight-color:transparent;width:100%;border:0;border-radius:13px;background:var(--ink);color:white;padding:15px;font-size:15px;font-weight:650;cursor:pointer}
 @media(max-width:420px){body{padding:16px}.panel{padding:19px}.choice{font-size:14px}}
 .panel{position:relative;overflow:hidden}.noise{display:none;position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;pointer-events:none}.glitch .noise{display:block}.again:disabled{cursor:default}
-.glitch .reveal{animation:glitch-shift .28s steps(2) infinite;text-shadow:3px 0 #e0354699,-3px 0 #20b8c899}
-@keyframes glitch-shift{0%{transform:translate(0);clip-path:inset(0)}25%{transform:translate(-7px,1px) skewX(4deg);clip-path:inset(12% 0 30% 0)}50%{transform:translate(6px,-2px);clip-path:inset(0)}75%{transform:translate(-3px,2px) skewX(-5deg);clip-path:inset(38% 0 8% 0)}100%{transform:translate(0);clip-path:inset(0)}}
-@media(prefers-reduced-motion:reduce){.glitch .reveal{animation:none}}
+.glitch .noise{animation:noise-fade .4s ease-in-out both}.glitch .reveal{animation:text-fade .4s ease-in-out}
+@keyframes noise-fade{0%,100%{opacity:0}50%{opacity:1}}
+@keyframes text-fade{0%,100%{opacity:1}50%{opacity:.35}}
 </style>
 </head>
 <body>
@@ -55,7 +55,7 @@ h1{text-align:center;font-size:34px;letter-spacing:-.05em;margin:0 0 26px}.panel
   var FLIP_SLOWEST_MS = 12000;    // 怀疑为 0 时，看多久结果可能翻转
   var FLIP_FASTEST_MS = 3000;     // 怀疑为 1 时，看多久结果可能翻转
   var FLIP_RETRY_MS = 3000;       // 没翻转的话，继续看多久再判定一次
-  var GLITCH_MS = 1100;           // 故障动画时长
+  var GLITCH_MS = 400;            // 故障动画时长
 
   var round = 1;
   var suspicion = 0;
@@ -144,7 +144,7 @@ h1{text-align:center;font-size:34px;letter-spacing:-.05em;margin:0 0 26px}.panel
     var image = ctx.createImageData(canvas.width, canvas.height);
     for (var i = 0; i < image.data.length; i += 4) {
       image.data[i] = image.data[i + 1] = image.data[i + 2] = Math.random() * 255;
-      image.data[i + 3] = Math.random() * 170;
+      image.data[i + 3] = Math.random() * 60;
     }
     ctx.putImageData(image, 0, 0);
   }
