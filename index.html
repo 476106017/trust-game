@@ -42,6 +42,7 @@ h1{text-align:center;font-size:34px;letter-spacing:-.05em;margin:0 0 26px}.panel
   var BETRAY_CHANCE = 0.25;       // 你不欺骗时，对方欺骗你的概率
   var BETRAY_BACK_CHANCE = 0.5;   // 你欺骗时，对方也欺骗的概率
   var lastClick = performance.now();
+  var nextInterval = 0;           // 上一个结果页停留的毫秒数（第一轮没有，为 0）
   var $ = function (id) { return document.getElementById(id); };
   var label = function (value) {
     return value === 'trust' ? '不欺骗对方' : '欺骗对方';
@@ -55,7 +56,12 @@ h1{text-align:center;font-size:34px;letter-spacing:-.05em;margin:0 0 26px}.panel
     return interval;
   }
 
-  // 伪随机：以点击间隔为种子，同样的间隔总是得到同样的 0~1 数值
+  // 把结果页停留时间和本次选择的间隔合成一个种子，两者任一变化都会改变结果
+  function roundSeed() {
+    return (Math.imul(nextInterval, 0x9E3779B1) + clickInterval()) | 0;
+  }
+
+  // 伪随机：同样的种子总是得到同样的 0~1 数值
   function seededRandom(seed) {
     var t = (seed + 0x6D2B79F5) | 0;
     t = Math.imul(t ^ (t >>> 15), t | 1);
@@ -76,7 +82,7 @@ h1{text-align:center;font-size:34px;letter-spacing:-.05em;margin:0 0 26px}.panel
 
   function choose(playerChoice) {
     var chance = playerChoice === 'betray' ? BETRAY_BACK_CHANCE : BETRAY_CHANCE;
-    var otherChoice = seededRandom(clickInterval()) < chance ? 'betray' : 'trust';
+    var otherChoice = seededRandom(roundSeed()) < chance ? 'betray' : 'trust';
     var alive = playerChoice === 'trust' && otherChoice === 'trust';
 
     $('choose').style.display = 'none';
@@ -89,7 +95,7 @@ h1{text-align:center;font-size:34px;letter-spacing:-.05em;margin:0 0 26px}.panel
     $('resultTitle').textContent = alive ? '进入下一轮' : '游戏结束';
     $('next').textContent = alive ? '下一轮' : '重新开始';
     $('next').onclick = function () {
-      clickInterval();
+      nextInterval = clickInterval();
       if (alive) round += 1;
       else round = 1;
       showChoice();
