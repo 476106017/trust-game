@@ -59,6 +59,7 @@ h1{text-align:center;font-size:34px;letter-spacing:-.05em;margin:0 0 26px}.panel
   var RECOVER_SLOWEST_MS = 8000;  // 怀疑为 1 时，看多久可能变回来
   var RECOVER_CHANCE = 0.5;       // 怀疑为 0 时变回来的概率
   var RECOVER_LOSS = 0.4;         // 怀疑为 1 时，变回来的概率减少多少
+  var SWAP_CHANCE = 0.5;          // 每轮开始时，两个按钮左右对换的概率
   var GLITCH_MS = 400;            // 故障动画时长
 
   var round = 1;
@@ -77,6 +78,8 @@ h1{text-align:center;font-size:34px;letter-spacing:-.05em;margin:0 0 26px}.panel
 
   function showChoice() {
     $('round').textContent = '第 ' + round + ' 轮';
+    // 排到后面的按钮显示在右边
+    $('choose').appendChild($(Math.random() < SWAP_CHANCE ? 'trust' : 'betray'));
     $('choose').style.display = 'grid';
     $('reveal').style.display = 'none';
     $('status').textContent = '请选择';
