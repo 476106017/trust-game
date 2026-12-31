@@ -13,13 +13,18 @@ h1{text-align:center;font-size:34px;letter-spacing:-.05em;margin:0 0 26px}.panel
 .status{text-align:center;font-size:15px;color:var(--muted);margin:0 0 24px}.choices{display:grid;grid-template-columns:1fr 1fr;gap:12px}.choice{touch-action:manipulation;-webkit-tap-highlight-color:transparent;min-height:92px;border:1px solid var(--line);background:#fff;border-radius:15px;padding:16px 10px;font:600 16px system-ui,sans-serif;cursor:pointer;color:var(--ink)}.choice.trust:hover{background:#f4fbf4;border-color:#a9d4b0}.choice.betray:hover{background:#fff7f6;border-color:#e7b3ae}
 .reveal{display:none;text-align:center;padding:8px 0 2px}.result-tag{display:inline-block;border-radius:99px;padding:8px 13px;font-size:13px;font-weight:700;margin-bottom:16px}.good{background:var(--green);color:var(--green-strong)}.bad{background:var(--red);color:var(--red-strong)}.result-title{font-size:27px;margin:0 0 22px}.outcomes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:22px}.outcome{background:#f7f7f4;border-radius:13px;padding:15px 8px}.outcome span{display:block;color:var(--muted);font-size:12px;margin-bottom:8px}.outcome strong{font-size:14px}.again{touch-action:manipulation;-webkit-tap-highlight-color:transparent;width:100%;border:0;border-radius:13px;background:var(--ink);color:white;padding:15px;font-size:15px;font-weight:650;cursor:pointer}
 @media(max-width:420px){body{padding:16px}.panel{padding:19px}.choice{font-size:14px}}
+.panel{position:relative;overflow:hidden}.noise{display:none;position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;pointer-events:none}.glitch .noise{display:block}.again:disabled{cursor:default}
+.glitch .reveal{animation:glitch-shift .28s steps(2) infinite;text-shadow:3px 0 #e0354699,-3px 0 #20b8c899}
+@keyframes glitch-shift{0%{transform:translate(0);clip-path:inset(0)}25%{transform:translate(-7px,1px) skewX(4deg);clip-path:inset(12% 0 30% 0)}50%{transform:translate(6px,-2px);clip-path:inset(0)}75%{transform:translate(-3px,2px) skewX(-5deg);clip-path:inset(38% 0 8% 0)}100%{transform:translate(0);clip-path:inset(0)}}
+@media(prefers-reduced-motion:reduce){.glitch .reveal{animation:none}}
 </style>
 </head>
 <body>
 <main>
   <div class="top"><div class="round" id="round">第 1 轮</div></div>
   <h1>信任游戏</h1>
-  <section class="panel" aria-live="polite">
+  <section class="panel" id="panel" aria-live="polite">
+    <canvas class="noise" id="noise" width="190" height="150" aria-hidden="true"></canvas>
     <p class="status" id="status">请选择</p>
     <div id="choose" class="choices">
       <button type="button" class="choice trust" id="trust">不欺骗对方</button>
@@ -38,53 +43,43 @@ h1{text-align:center;font-size:34px;letter-spacing:-.05em;margin:0 0 26px}.panel
 </main>
 <script>
 (function () {
-  var round = 1;
-  var BETRAY_CHANCE = 0.25;       // 你不欺骗时，对方欺骗你的概率
+  // ---- 可调参数（怀疑程度为 0~1，玩家看不到）----
+  var QUICK_MS = 2500;            // 比这更快地选“不欺骗”，显得可疑
+  var QUICK_SUSPICION = 0.25;     // 瞬间选择时增加的怀疑，越接近 QUICK_MS 加得越少
+  var CALM_RELIEF = 0.08;         // 考虑够久再选“不欺骗”，减少的怀疑
+  var STARE_FREE_MS = 2000;       // 结果页前几秒正常看，不加怀疑
+  var STARE_PER_SECOND = 0.05;    // 之后每多看一秒增加的怀疑
+  var BETRAY_BASE = 0.05;         // 怀疑为 0 时被欺骗的概率
+  var BETRAY_BY_SUSPICION = 0.75; // 怀疑为 1 时额外增加的概率
   var BETRAY_BACK_CHANCE = 0.5;   // 你欺骗时，对方也欺骗的概率
-  var lastClick = performance.now();
-  var nextInterval = 0;           // 上一个结果页停留的毫秒数（第一轮没有，为 0）
+  var FLIP_SLOWEST_MS = 12000;    // 怀疑为 0 时，看多久结果可能翻转
+  var FLIP_FASTEST_MS = 3000;     // 怀疑为 1 时，看多久结果可能翻转
+  var FLIP_RETRY_MS = 3000;       // 没翻转的话，继续看多久再判定一次
+  var GLITCH_MS = 1100;           // 故障动画时长
+
+  var round = 1;
+  var suspicion = 0;
+  var choiceShownAt = performance.now();
+  var stareTimer = null;
   var $ = function (id) { return document.getElementById(id); };
   var label = function (value) {
     return value === 'trust' ? '不欺骗对方' : '欺骗对方';
   };
 
-  // 距离上一次点击的毫秒数（第一次点击从页面打开时算起）
-  function clickInterval() {
-    var now = performance.now();
-    var interval = Math.round(now - lastClick);
-    lastClick = now;
-    return interval;
-  }
-
-  // 把结果页停留时间和本次选择的间隔合成一个种子，两者任一变化都会改变结果
-  function roundSeed() {
-    return (Math.imul(nextInterval, 0x9E3779B1) + clickInterval()) | 0;
-  }
-
-  // 伪随机：同样的种子总是得到同样的 0~1 数值
-  function seededRandom(seed) {
-    var t = (seed + 0x6D2B79F5) | 0;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  }
-
-  function updateRound() {
-    $('round').textContent = '第 ' + round + ' 轮';
+  function addSuspicion(amount) {
+    suspicion = Math.min(1, Math.max(0, suspicion + amount));
   }
 
   function showChoice() {
-    updateRound();
+    $('round').textContent = '第 ' + round + ' 轮';
     $('choose').style.display = 'grid';
     $('reveal').style.display = 'none';
     $('status').textContent = '请选择';
+    choiceShownAt = performance.now();
   }
 
-  function choose(playerChoice) {
-    var chance = playerChoice === 'betray' ? BETRAY_BACK_CHANCE : BETRAY_CHANCE;
-    var otherChoice = seededRandom(roundSeed()) < chance ? 'betray' : 'trust';
+  function showResult(playerChoice, otherChoice) {
     var alive = playerChoice === 'trust' && otherChoice === 'trust';
-
     $('choose').style.display = 'none';
     $('reveal').style.display = 'block';
     $('status').textContent = '本轮结果';
@@ -95,17 +90,85 @@ h1{text-align:center;font-size:34px;letter-spacing:-.05em;margin:0 0 26px}.panel
     $('resultTitle').textContent = alive ? '进入下一轮' : '游戏结束';
     $('next').textContent = alive ? '下一轮' : '重新开始';
     $('next').onclick = function () {
-      nextInterval = clickInterval();
+      stopStaring();
       if (alive) round += 1;
-      else round = 1;
+      else { round = 1; suspicion = 0; }
       showChoice();
     };
+    return alive;
+  }
+
+  function choose(playerChoice) {
+    var thinking = performance.now() - choiceShownAt;
+    var chance = BETRAY_BACK_CHANCE;
+    if (playerChoice === 'trust') {
+      addSuspicion(thinking < QUICK_MS
+        ? QUICK_SUSPICION * (1 - thinking / QUICK_MS)
+        : -CALM_RELIEF);
+      chance = BETRAY_BASE + BETRAY_BY_SUSPICION * suspicion;
+    }
+    var otherChoice = Math.random() < chance ? 'betray' : 'trust';
+    if (showResult(playerChoice, otherChoice)) startStaring();
+  }
+
+  function stopStaring() {
+    clearInterval(stareTimer);
+    stareTimer = null;
+  }
+
+  // 盯着结果页：怀疑不断累积，超过时限后“不欺骗”可能变成“欺骗”
+  function startStaring() {
+    var stared = 0;
+    var nextFlipAt = 0;
+    var last = performance.now();
+    stopStaring();
+    stareTimer = setInterval(function () {
+      var now = performance.now();
+      var step = Math.min(now - last, 250);
+      last = now;
+      if (document.hidden) return; // 切到别的标签页不算在看
+      stared += step;
+      if (stared > STARE_FREE_MS) addSuspicion(STARE_PER_SECOND * step / 1000);
+      var limit = FLIP_SLOWEST_MS - (FLIP_SLOWEST_MS - FLIP_FASTEST_MS) * suspicion;
+      if (stared < limit || stared < nextFlipAt) return;
+      nextFlipAt = stared + FLIP_RETRY_MS;
+      if (Math.random() < 0.4 + 0.5 * suspicion) {
+        stopStaring();
+        glitch();
+      }
+    }, 100);
+  }
+
+  function drawNoise(canvas) {
+    var ctx = canvas.getContext('2d');
+    var image = ctx.createImageData(canvas.width, canvas.height);
+    for (var i = 0; i < image.data.length; i += 4) {
+      image.data[i] = image.data[i + 1] = image.data[i + 2] = Math.random() * 255;
+      image.data[i + 3] = Math.random() * 170;
+    }
+    ctx.putImageData(image, 0, 0);
+  }
+
+  function glitch() {
+    var panel = $('panel');
+    var canvas = $('noise');
+    $('next').disabled = true;
+    panel.classList.add('glitch');
+    drawNoise(canvas);
+    var still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var noise = still ? null : setInterval(function () { drawNoise(canvas); }, 60);
+    setTimeout(function () { showResult('trust', 'betray'); }, GLITCH_MS / 2);
+    setTimeout(function () {
+      clearInterval(noise);
+      panel.classList.remove('glitch');
+      $('next').disabled = false;
+    }, GLITCH_MS);
   }
 
   // 使用原生 click 事件，兼容手机触屏和电脑鼠标。
   $('trust').addEventListener('click', function () { choose('trust'); });
   $('betray').addEventListener('click', function () { choose('betray'); });
-  updateRound();
+  showChoice();
 })();
 </script>
 </body>
